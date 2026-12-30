@@ -6,6 +6,7 @@ import 'add_transaction_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
 import 'edit_transaction_screen.dart';
+import '../services/translation_helper.dart';
 import 'package:exoda/l10n/app_localizations.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -303,8 +304,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // Show notes for "آخر" category or when notes exist
     final hasNotes = transaction.notes != null && transaction.notes!.isNotEmpty;
+    // Check both Arabic and English names for backward compatibility
     final shouldHighlightNotes =
-        transaction.entity == 'آخر' || transaction.type == 'متنوع';
+        transaction.entity == 'آخر' || transaction.entity == 'Other' ||
+        transaction.type == 'متنوع' || transaction.type == 'Miscellaneous';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -328,14 +331,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      transaction.entity,
+                      getDisplayName(transaction.entity, null, tr),
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
                       ),
                     ),
                     Text(
-                      '${transaction.type} • ${transaction.paymentMethod}',
+                      '${getDisplayName(transaction.type, null, tr)} • ${getPaymentMethodDisplayName(transaction.paymentMethod, null, tr)}',
                       style: TextStyle(
                         fontSize: 12,
                         color: Colors.grey[600],

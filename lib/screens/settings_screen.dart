@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:exoda/l10n/app_localizations.dart';
 import '../services/database_service.dart';
+import '../services/translation_helper.dart';
 import '../services/file_manager_service.dart';
 import '../models/entity.dart';
 import '../models/expense_type.dart';
@@ -147,6 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildDataManagementSection(AppLocalizations tr) {
+    final isAr = _currentLanguage == 'ar';
     return Card(
       margin: const EdgeInsets.all(16),
       child: Padding(
@@ -159,6 +161,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            // خيارات النسخ والاستعادة الشاملة (JSON) لحماية البيانات ونقلها للجوال الجديد
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.teal.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.teal.shade200),
+              ),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: Colors.teal,
+                      child: Icon(Icons.cloud_upload,
+                          color: Colors.white, size: 20),
+                    ),
+                    title: Text(
+                      isAr
+                          ? 'نسخ احتياطي شامل ومشاركة (JSON)'
+                          : 'Full Backup & Share (JSON)',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      isAr
+                          ? 'حفظ كل البيانات ومشاركتها عبر درايف أو واتساب لحمايتها من الضياع'
+                          : 'Save all data and share via Drive, WhatsApp or Email',
+                    ),
+                    onTap: _exportJsonBackup,
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: Colors.teal.shade700,
+                      child: const Icon(Icons.cloud_download,
+                          color: Colors.white, size: 20),
+                    ),
+                    title: Text(
+                      isAr
+                          ? 'استعادة نسخة احتياطية (JSON)'
+                          : 'Restore Backup (JSON)',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      isAr
+                          ? 'استعادة بياناتك عند تغيير الجوال مع خيار الدمج الذكي'
+                          : 'Restore data with smart merge or full replace options',
+                    ),
+                    onTap: _importJsonBackup,
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),
@@ -287,7 +341,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(_currentLanguage == 'ar' ? 'تم التبديل إلى الملف بنجاح' : 'Switched to file successfully'),
+          content: Text(_currentLanguage == 'ar'
+              ? 'تم التبديل إلى الملف بنجاح'
+              : 'Switched to file successfully'),
           backgroundColor: Colors.green,
         ),
       );
@@ -316,14 +372,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_currentLanguage == 'ar' ? 'تم إنشاء الملف الجديد بنجاح' : 'New file created successfully'),
+            content: Text(_currentLanguage == 'ar'
+                ? 'تم إنشاء الملف الجديد بنجاح'
+                : 'New file created successfully'),
             backgroundColor: Colors.green,
           ),
         );
       } catch (e) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_currentLanguage == 'ar' ? 'خطأ في إنشاء الملف: $e' : 'Error creating file: $e'),
+            content: Text(_currentLanguage == 'ar'
+                ? 'خطأ في إنشاء الملف: $e'
+                : 'Error creating file: $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -342,7 +402,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(_currentLanguage == 'ar' ? 'تم تغيير اللغة' : 'Language changed'),
+        content: Text(
+            _currentLanguage == 'ar' ? 'تم تغيير اللغة' : 'Language changed'),
         backgroundColor: Colors.green,
       ),
     );
@@ -623,6 +684,226 @@ class _SettingsScreenState extends State<SettingsScreen> {
           backgroundColor: Colors.red,
         ),
       );
+    }
+  }
+
+  Future<void> _exportJsonBackup() async {
+    final isAr = _currentLanguage == 'ar';
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(
+                isAr
+                    ? 'جاري تجهيز النسخة الاحتياطية...'
+                    : 'Preparing backup...',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final tempPath = await _databaseService.exportToJson();
+      if (mounted) Navigator.pop(context);
+
+      final saveResult = await FilePicker.platform.saveFile(
+        dialogTitle: isAr
+            ? 'اختر مكان حفظ ملف النسخة الاحتياطية'
+            : 'Choose backup location',
+        fileName: tempPath.split(Platform.isWindows ? '\\' : '/').last,
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+
+      final finalPath = saveResult ?? tempPath;
+      if (saveResult != null) {
+        final tempFile = File(tempPath);
+        final destFile = File(saveResult);
+        await destFile.writeAsString(await tempFile.readAsString());
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(isAr
+                ? 'تم إنشاء النسخة الاحتياطية بنجاح!'
+                : 'Backup created successfully!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        _showShareDialog(
+          finalPath,
+          isAr
+              ? 'نسخة احتياطية لتطبيق إكسودا (Exoda Backup JSON)'
+              : 'Exoda Backup JSON',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                isAr ? 'حدث خطأ في النسخ الاحتياطي: $e' : 'Backup error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _importJsonBackup() async {
+    final isAr = _currentLanguage == 'ar';
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+
+      if (result == null || result.files.single.path == null) return;
+      final filePath = result.files.single.path!;
+
+      if (!mounted) return;
+
+      final importMode = await showDialog<String>(
+        context: context,
+        builder: (context) {
+          String selected = 'merge';
+          return StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title:
+                  Text(isAr ? 'استعادة النسخة الاحتياطية' : 'Restore Backup'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(isAr
+                      ? 'حدد طريقة استعادة البيانات على هذا الجهاز:'
+                      : 'Choose how to restore data on this device:'),
+                  const SizedBox(height: 12),
+                  RadioListTile<String>(
+                    title: Text(isAr
+                        ? 'دمج ذكي (موصى به)'
+                        : 'Smart Merge (Recommended)'),
+                    subtitle: Text(isAr
+                        ? 'إضافة الحركات الجديدة وتفادي التكرار دون حذف البيانات الحالية'
+                        : 'Add new transactions without duplicates, keeping existing data'),
+                    value: 'merge',
+                    groupValue: selected,
+                    onChanged: (v) => setDialogState(() => selected = v!),
+                  ),
+                  RadioListTile<String>(
+                    title: Text(isAr ? 'استبدال كامل' : 'Full Replace'),
+                    subtitle: Text(isAr
+                        ? 'مسح الحركات الحالية واستبدالها بالكامل (مثالي عند الانتقال لجوال جديد)'
+                        : 'Replace all current transactions (ideal for new devices)'),
+                    value: 'replace',
+                    groupValue: selected,
+                    onChanged: (v) => setDialogState(() => selected = v!),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, null),
+                  child: Text(isAr ? 'إلغاء' : 'Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.teal),
+                  onPressed: () => Navigator.pop(context, selected),
+                  child: Text(isAr ? 'بدء الاستعادة' : 'Start Restore'),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+
+      if (importMode == null) return;
+      final isMerge = importMode == 'merge';
+
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(
+                isAr ? 'جاري استعادة البيانات...' : 'Restoring data...',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final stats =
+          await _databaseService.importFromJson(filePath, merge: isMerge);
+
+      if (mounted) {
+        Navigator.pop(context);
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.green),
+                const SizedBox(width: 8),
+                Text(isAr ? 'اكتملت الاستعادة' : 'Restore Complete'),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(isAr
+                    ? '• تم استيراد ${stats['importedTransactions']} حركة بنجاح.'
+                    : '• ${stats['importedTransactions']} transactions imported.'),
+                if (isMerge && stats['skippedTransactions'] > 0)
+                  Text(isAr
+                      ? '• تم تخطي ${stats['skippedTransactions']} حركة مكررة.'
+                      : '• ${stats['skippedTransactions']} duplicates skipped.'),
+                if (stats['importedEntities'] > 0)
+                  Text(isAr
+                      ? '• تم إضافة ${stats['importedEntities']} تصنيف/جهة جديدة.'
+                      : '• ${stats['importedEntities']} new categories added.'),
+              ],
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(isAr ? 'حسناً' : 'OK'),
+              ),
+            ],
+          ),
+        );
+
+        widget.onDataChanged?.call();
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(isAr
+                ? 'حدث خطأ في استعادة النسخة الاحتياطية: $e'
+                : 'Error restoring backup: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -1092,6 +1373,7 @@ class _EntitiesManagementScreenState extends State<EntitiesManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
         title: Text('إدارة الجهات'),
@@ -1109,7 +1391,8 @@ class _EntitiesManagementScreenState extends State<EntitiesManagementScreen> {
               itemBuilder: (context, index) {
                 final entity = _entities[index];
                 return ListTile(
-                  title: Text(entity.name),
+                  title: Text(
+                      getDisplayName(entity.name, entity.translationKey, tr)),
                   subtitle: entity.isSubcategory && entity.parentId != null
                       ? Text('فرعي من: ${entity.parentId}')
                       : null,
@@ -1132,7 +1415,6 @@ class _EntitiesManagementScreenState extends State<EntitiesManagementScreen> {
     );
   }
 }
-
 
 // شاشة إدارة طرق الدفع
 class PaymentMethodsManagementScreen extends StatefulWidget {
@@ -1243,6 +1525,7 @@ class _PaymentMethodsManagementScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tr = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
         title: Text('إدارة طرق الدفع'),
@@ -1260,7 +1543,7 @@ class _PaymentMethodsManagementScreenState
               itemBuilder: (context, index) {
                 final method = _methods[index];
                 return ListTile(
-                  title: Text(method),
+                  title: Text(getPaymentMethodDisplayName(method, null, tr)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1395,6 +1678,7 @@ class _ExpenseTypesManagementScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tr = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
         title: Text('إدارة أنواع المصاريف'),
@@ -1413,7 +1697,8 @@ class _ExpenseTypesManagementScreenState
               itemBuilder: (context, index) {
                 final type = _types[index];
                 return ListTile(
-                  title: Text(type.name),
+                  title:
+                      Text(getDisplayName(type.name, type.translationKey, tr)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

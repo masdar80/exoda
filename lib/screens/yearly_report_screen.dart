@@ -247,12 +247,13 @@ class _YearlyReportScreenState extends State<YearlyReportScreen> {
   }
 
   Widget _buildLegend() {
+    final tr = AppLocalizations.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _buildLegendItem('Income (Receipts)', Colors.green),
+        _buildLegendItem(tr?.receipts ?? 'Income (Receipts)', Colors.green),
         const SizedBox(width: 20),
-        _buildLegendItem('Expenses (Payments)', Colors.red),
+        _buildLegendItem(tr?.payments ?? 'Expenses (Payments)', Colors.red),
       ],
     );
   }

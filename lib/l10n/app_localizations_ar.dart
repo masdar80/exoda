@@ -709,4 +709,97 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get noFamilyData => 'لا توجد بيانات للعائلة';
+
+  @override
+  String get entitySupermarket => 'سوبر ماركت';
+
+  @override
+  String get entityRestaurant => 'مطعم';
+
+  @override
+  String get entityClothes => 'ملابس';
+
+  @override
+  String get entityTransport => 'مواصلات';
+
+  @override
+  String get entityBills => 'فواتير';
+
+  @override
+  String get entityPharmacy => 'صيدلية';
+
+  @override
+  String get entityHospital => 'مستشفى';
+
+  @override
+  String get entityEducation => 'تعليم';
+
+  @override
+  String get entityEntertainment => 'ترفيه';
+
+  @override
+  String get entityOtherPayment => 'آخر';
+
+  @override
+  String get entitySalary => 'راتب شهري';
+
+  @override
+  String get entitySalaryAdvance => 'سلفة على الراتب';
+
+  @override
+  String get entityWorkWage => 'أجر عمل';
+
+  @override
+  String get entityGift => 'هدية';
+
+  @override
+  String get entityEidGift => 'عيدية';
+
+  @override
+  String get entityOtherReceipt => 'آخر';
+
+  @override
+  String get entityCarrefour => 'كارفور';
+
+  @override
+  String get entityLulu => 'لولو';
+
+  @override
+  String get entityNesto => 'نيستو';
+
+  @override
+  String get typeFamily => 'الأسرة';
+
+  @override
+  String get typeFather => 'الأب';
+
+  @override
+  String get typeMother => 'الأم';
+
+  @override
+  String get typeChild1 => 'الولد الأول';
+
+  @override
+  String get typeChild2 => 'الولد الثاني';
+
+  @override
+  String get typeCar => 'السيارة';
+
+  @override
+  String get typeHome => 'البناء';
+
+  @override
+  String get typeGrandfather => 'الجد';
+
+  @override
+  String get typeGrandmother => 'الجدة';
+
+  @override
+  String get typeMisc => 'متنوع';
+
+  @override
+  String get pmCash => 'كاش';
+
+  @override
+  String get pmCreditCard => 'فيزا';
 }

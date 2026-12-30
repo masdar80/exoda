@@ -4,6 +4,7 @@ import '../services/database_service.dart';
 import '../models/transaction.dart' as model;
 import '../models/entity.dart';
 import '../models/expense_type.dart';
+import '../services/translation_helper.dart';
 import 'package:exoda/l10n/app_localizations.dart';
 
 class EditTransactionScreen extends StatefulWidget {
@@ -195,7 +196,7 @@ class _EditTransactionScreenState extends State<EditTransactionScreen> {
                               items: _entities.map((entity) {
                                 return DropdownMenuItem<String>(
                                   value: entity.name,
-                                  child: Text(entity.name),
+                                  child: Text(getDisplayName(entity.name, entity.translationKey, tr)),
                                 );
                               }).toList(),
                               onChanged: (value) {
@@ -243,7 +244,7 @@ class _EditTransactionScreenState extends State<EditTransactionScreen> {
                               items: _types.map((type) {
                                 return DropdownMenuItem<String>(
                                   value: type.name,
-                                  child: Text(type.name),
+                                  child: Text(getDisplayName(type.name, type.translationKey, tr)),
                                 );
                               }).toList(),
                               onChanged: (value) {
@@ -286,7 +287,7 @@ class _EditTransactionScreenState extends State<EditTransactionScreen> {
                               items: _paymentMethods.map((method) {
                                 return DropdownMenuItem<String>(
                                   value: method,
-                                  child: Text(method),
+                                  child: Text(getPaymentMethodDisplayName(method, null, tr)),
                                 );
                               }).toList(),
                               onChanged: (value) {

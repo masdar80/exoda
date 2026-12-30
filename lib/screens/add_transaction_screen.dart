@@ -4,6 +4,7 @@ import '../services/database_service.dart';
 import '../models/transaction.dart' as model;
 import '../models/entity.dart';
 import '../models/expense_type.dart';
+import '../services/translation_helper.dart';
 import 'package:exoda/l10n/app_localizations.dart';
 
 class AddTransactionScreen extends StatefulWidget {
@@ -25,7 +26,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final DatabaseService _databaseService = DatabaseService();
 
   String _direction = 'payment';
-  String _paymentMethod = 'كاش';
+  String? _paymentMethod;
   String? _selectedEntity;
   String? _selectedSubcategory;
   String? _selectedType;
@@ -52,11 +53,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       final entities = await _databaseService.getEntities(_direction);
       final types = await _databaseService.getExpenseTypes();
       final paymentMethods = await _databaseService.getPaymentMethods();
+      final lastPM = await _databaseService.getSetting('last_payment_method');
 
       setState(() {
         _entities = entities.where((e) => !e.isSubcategory).toList();
         _types = types;
         _paymentMethods = paymentMethods;
+        if (lastPM != null && _paymentMethods.contains(lastPM)) {
+          _paymentMethod = lastPM;
+        } else if (_paymentMethod == null && _paymentMethods.isNotEmpty) {
+          _paymentMethod = _paymentMethods.first;
+        }
         _isLoading = false;
       });
     } catch (e) {
@@ -73,6 +80,205 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _subcategories = subcategories;
       _selectedSubcategory = null;
     });
+  }
+
+  double? _parseAmountExpression(String text) {
+    text = text.trim();
+    if (text.isEmpty) return null;
+    final direct = double.tryParse(text);
+    if (direct != null) return direct;
+
+    if (text.contains('+')) {
+      final parts = text.split('+');
+      double sum = 0;
+      for (var p in parts) {
+        final val = double.tryParse(p.trim());
+        if (val == null) return null;
+        sum += val;
+      }
+      return sum;
+    }
+    return null;
+  }
+
+  void _addQuickAmount(double value) {
+    final current = _parseAmountExpression(_amountController.text) ?? 0.0;
+    final newAmount = current + value;
+    _amountController.text = newAmount % 1 == 0
+        ? newAmount.toInt().toString()
+        : newAmount.toStringAsFixed(2);
+  }
+
+  void _applyQuickPreset({
+    required String entityName,
+    required String typeName,
+    String? note,
+    double? defaultAmount,
+  }) {
+    setState(() {
+      _direction = 'payment';
+      final matchingEntity = _entities.firstWhere(
+        (e) =>
+            e.name.toLowerCase() == entityName.toLowerCase() ||
+            (e.translationKey != null &&
+                e.translationKey!.contains(entityName)),
+        orElse: () => _entities.isNotEmpty
+            ? _entities.first
+            : Entity(name: entityName, type: 'payment'),
+      );
+      _selectedEntity = matchingEntity.name;
+
+      final matchingType = _types.firstWhere(
+        (t) =>
+            t.name.toLowerCase() == typeName.toLowerCase() ||
+            (t.translationKey != null &&
+                t.translationKey!.contains(typeName)),
+        orElse: () =>
+            _types.isNotEmpty ? _types.first : ExpenseType(name: typeName),
+      );
+      _selectedType = matchingType.name;
+
+      if (note != null) {
+        _notesController.text = note;
+      }
+      if (defaultAmount != null) {
+        _amountController.text = defaultAmount % 1 == 0
+            ? defaultAmount.toInt().toString()
+            : defaultAmount.toStringAsFixed(2);
+      }
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('تم اختيار $entityName بنجاح'),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+  }
+
+  Widget _buildQuickPresetsBar(AppLocalizations tr) {
+    final presets = [
+      {'label': 'قهوة ☕', 'entity': 'مطعم', 'type': 'الأسرة', 'note': 'قهوة'},
+      {
+        'label': 'سوبرماركت 🛒',
+        'entity': 'سوبر ماركت',
+        'type': 'الأسرة',
+        'note': 'مشتريات بقالة'
+      },
+      {
+        'label': 'وقود ⛽',
+        'entity': 'مواصلات',
+        'type': 'السيارة',
+        'note': 'بنزين',
+        'amount': 100.0
+      },
+      {
+        'label': 'مطعم 🍽️',
+        'entity': 'مطعم',
+        'type': 'الأسرة',
+        'note': 'وجبة طعام'
+      },
+      {
+        'label': 'صيدلية 💊',
+        'entity': 'صيدلية',
+        'type': 'الأسرة',
+        'note': 'علاج وأدوية'
+      },
+      {
+        'label': 'فواتير ⚡',
+        'entity': 'فواتير',
+        'type': 'البناء',
+        'note': 'فاتورة'
+      },
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.flash_on, color: Colors.amber, size: 18),
+              const SizedBox(width: 4),
+              Text(
+                'اختصارات يومية سريعة بنقرة واحدة',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey.shade800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: presets.map((p) {
+                return Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: ActionChip(
+                    avatar: const Icon(Icons.add, size: 14, color: Colors.teal),
+                    label: Text(p['label'] as String,
+                        style: const TextStyle(fontSize: 12)),
+                    backgroundColor: Colors.teal.shade50,
+                    side: BorderSide(color: Colors.teal.shade200),
+                    onPressed: () => _applyQuickPreset(
+                      entityName: p['entity'] as String,
+                      typeName: p['type'] as String,
+                      note: p['note'] as String?,
+                      defaultAmount: p['amount'] as double?,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickAmountButtons() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8.0),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          ActionChip(
+            label:
+                const Text('+10', style: TextStyle(fontWeight: FontWeight.bold)),
+            backgroundColor: Colors.teal.shade50,
+            onPressed: () => _addQuickAmount(10),
+          ),
+          ActionChip(
+            label:
+                const Text('+50', style: TextStyle(fontWeight: FontWeight.bold)),
+            backgroundColor: Colors.teal.shade50,
+            onPressed: () => _addQuickAmount(50),
+          ),
+          ActionChip(
+            label:
+                const Text('+100', style: TextStyle(fontWeight: FontWeight.bold)),
+            backgroundColor: Colors.teal.shade50,
+            onPressed: () => _addQuickAmount(100),
+          ),
+          ActionChip(
+            label:
+                const Text('+500', style: TextStyle(fontWeight: FontWeight.bold)),
+            backgroundColor: Colors.teal.shade50,
+            onPressed: () => _addQuickAmount(500),
+          ),
+          ActionChip(
+            label: const Text('مسح', style: TextStyle(color: Colors.red)),
+            backgroundColor: Colors.red.shade50,
+            onPressed: () => _amountController.clear(),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -93,6 +299,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    _buildQuickPresetsBar(tr),
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -184,7 +391,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                               items: _entities.map((entity) {
                                 return DropdownMenuItem<String>(
                                   value: entity.name,
-                                  child: Text(entity.name),
+                                  child: Text(getDisplayName(entity.name, entity.translationKey, tr)),
                                 );
                               }).toList(),
                               onChanged: (value) {
@@ -249,7 +456,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                               items: _types.map((type) {
                                 return DropdownMenuItem<String>(
                                   value: type.name,
-                                  child: Text(type.name),
+                                  child: Text(getDisplayName(type.name, type.translationKey, tr)),
                                 );
                               }).toList(),
                               onChanged: (value) {
@@ -310,7 +517,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                               items: _paymentMethods.map((method) {
                                 return DropdownMenuItem<String>(
                                   value: method,
-                                  child: Text(method),
+                                  child: Text(getPaymentMethodDisplayName(method, null, tr)),
                                 );
                               }).toList(),
                               onChanged: (value) {
@@ -351,17 +558,18 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                             const SizedBox(height: 8),
                             TextFormField(
                               controller: _amountController,
-                              keyboardType: TextInputType.number,
+                              keyboardType: TextInputType.text,
                               decoration: InputDecoration(
                                 border: const OutlineInputBorder(),
                                 hintText: tr.pleaseEnterAmount,
                                 suffixText: tr.currency,
+                                helperText: 'يمكنك كتابة أرقام أو عمليات جمع مثل 15+30',
                               ),
                               validator: (value) {
-                                if (value == null || value.isEmpty) {
+                                if (value == null || value.trim().isEmpty) {
                                   return tr.pleaseEnterAmount;
                                 }
-                                final amount = double.tryParse(value);
+                                final amount = _parseAmountExpression(value);
                                 if (amount == null) {
                                   return tr.pleaseEnterValidAmount;
                                 }
@@ -371,6 +579,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                                 return null;
                               },
                             ),
+                            _buildQuickAmountButtons(),
                           ],
                         ),
                       ),
@@ -628,10 +837,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       }
 
       try {
+        final parsedAmount = _parseAmountExpression(_amountController.text) ??
+            double.parse(_amountController.text);
+
         final transaction = model.Transaction(
           direction: _direction,
-          paymentMethod: _paymentMethod,
-          amount: double.parse(_amountController.text),
+          paymentMethod: _paymentMethod!,
+          amount: parsedAmount,
           entity: _selectedEntity!,
           subcategory: _selectedSubcategory ?? _selectedEntity!,
           date: _selectedDate,
@@ -641,6 +853,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         );
 
         await _databaseService.insertTransaction(transaction);
+        // حفظ آخر طريقة دفع مستخدمة
+        await _databaseService.setSetting('last_payment_method', _paymentMethod!);
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

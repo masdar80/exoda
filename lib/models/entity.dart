@@ -4,6 +4,7 @@ class Entity {
   final String type; // 'payment' or 'receipt'
   final String? parentId;
   final bool isSubcategory;
+  final String? translationKey;
 
   Entity({
     this.id,
@@ -11,6 +12,7 @@ class Entity {
     required this.type,
     this.parentId,
     this.isSubcategory = false,
+    this.translationKey,
   });
 
   Map<String, dynamic> toMap() {
@@ -20,6 +22,7 @@ class Entity {
       'type': type,
       'parentId': parentId,
       'isSubcategory': isSubcategory ? 1 : 0,
+      'translationKey': translationKey,
     };
   }
 
@@ -30,6 +33,7 @@ class Entity {
       type: map['type'],
       parentId: map['parentId'],
       isSubcategory: map['isSubcategory'] == 1,
+      translationKey: map['translationKey'],
     );
   }
 
@@ -39,6 +43,7 @@ class Entity {
     String? type,
     String? parentId,
     bool? isSubcategory,
+    String? translationKey,
   }) {
     return Entity(
       id: id ?? this.id,
@@ -46,6 +51,7 @@ class Entity {
       type: type ?? this.type,
       parentId: parentId ?? this.parentId,
       isSubcategory: isSubcategory ?? this.isSubcategory,
+      translationKey: translationKey ?? this.translationKey,
     );
   }
-} 
+}

@@ -719,4 +719,97 @@ class AppLocalizationsEl extends AppLocalizations {
 
   @override
   String get noFamilyData => 'No family data';
+
+  @override
+  String get entitySupermarket => 'Σούπερ μάρκετ';
+
+  @override
+  String get entityRestaurant => 'Εστιατόριο';
+
+  @override
+  String get entityClothes => 'Ρούχα';
+
+  @override
+  String get entityTransport => 'Μεταφορές';
+
+  @override
+  String get entityBills => 'Λογαριασμοί';
+
+  @override
+  String get entityPharmacy => 'Φαρμακείο';
+
+  @override
+  String get entityHospital => 'Νοσοκομείο';
+
+  @override
+  String get entityEducation => 'Εκπαίδευση';
+
+  @override
+  String get entityEntertainment => 'Ψυχαγωγία';
+
+  @override
+  String get entityOtherPayment => 'Άλλο';
+
+  @override
+  String get entitySalary => 'Μηνιαίος μισθός';
+
+  @override
+  String get entitySalaryAdvance => 'Προκαταβολή μισθού';
+
+  @override
+  String get entityWorkWage => 'Ημερομίσθιο';
+
+  @override
+  String get entityGift => 'Δώρο';
+
+  @override
+  String get entityEidGift => 'Δώρο εορτών';
+
+  @override
+  String get entityOtherReceipt => 'Άλλο';
+
+  @override
+  String get entityCarrefour => 'Carrefour';
+
+  @override
+  String get entityLulu => 'Lulu';
+
+  @override
+  String get entityNesto => 'Nesto';
+
+  @override
+  String get typeFamily => 'Οικογένεια';
+
+  @override
+  String get typeFather => 'Πατέρας';
+
+  @override
+  String get typeMother => 'Μητέρα';
+
+  @override
+  String get typeChild1 => 'Πρώτο Παιδί';
+
+  @override
+  String get typeChild2 => 'Δεύτερο Παιδί';
+
+  @override
+  String get typeCar => 'Αυτοκίνητο';
+
+  @override
+  String get typeHome => 'Σπίτι';
+
+  @override
+  String get typeGrandfather => 'Παππούς';
+
+  @override
+  String get typeGrandmother => 'Γιαγιά';
+
+  @override
+  String get typeMisc => 'Διάφορα';
+
+  @override
+  String get pmCash => 'Μετρητά';
+
+  @override
+  String get pmCreditCard => 'Πιστωτική κάρτα';
 }

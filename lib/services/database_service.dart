@@ -8,6 +8,7 @@ import '../models/budget.dart';
 import 'package:excel/excel.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
+import 'dart:convert';
 import 'package:intl/intl.dart';
 import '../services/file_manager_service.dart';
 
@@ -43,7 +44,7 @@ class DatabaseService {
 
     return await openDatabase(
       path,
-      version: 5, // Increased version to add currencies table
+      version: 6, // Added translationKey columns
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -72,7 +73,8 @@ class DatabaseService {
         name TEXT NOT NULL,
         type TEXT NOT NULL,
         parentId TEXT,
-        isSubcategory INTEGER NOT NULL DEFAULT 0
+        isSubcategory INTEGER NOT NULL DEFAULT 0,
+        translationKey TEXT
       )
     ''');
 
@@ -80,7 +82,8 @@ class DatabaseService {
     await db.execute('''
       CREATE TABLE expense_types (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE
+        name TEXT NOT NULL UNIQUE,
+        translationKey TEXT
       )
     ''');
 
@@ -88,7 +91,8 @@ class DatabaseService {
     await db.execute('''
       CREATE TABLE payment_methods (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE
+        name TEXT NOT NULL UNIQUE,
+        translationKey TEXT
       )
     ''');
 
@@ -125,7 +129,7 @@ class DatabaseService {
       )
     ''');
 
-    // Insert default data
+    // Insert default data (uses English names + translationKeys)
     await _insertDefaultData(db, initialLanguage ?? 'ar');
   }
 
@@ -133,7 +137,6 @@ class DatabaseService {
     print('ترقية قاعدة البيانات من الإصدار $oldVersion إلى $newVersion');
 
     if (oldVersion < 3) {
-      // Add currencies table if it doesn't exist
       await db.execute('''
         CREATE TABLE IF NOT EXISTS currencies (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -144,12 +147,10 @@ class DatabaseService {
           is_default INTEGER NOT NULL DEFAULT 0
         )
       ''');
-      // Insert default currencies
       await _insertDefaultCurrencies(db);
     }
     
     if (oldVersion < 4) {
-      // Add budgets table
       await db.execute('''
         CREATE TABLE IF NOT EXISTS budgets (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -161,91 +162,154 @@ class DatabaseService {
           UNIQUE(category, month, year)
         )
       ''');
-      print('تم إضافة جدول الميزانيات');
+    }
+
+    if (oldVersion < 6) {
+      // Add translationKey columns to existing tables
+      try {
+        await db.execute('ALTER TABLE entities ADD COLUMN translationKey TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE expense_types ADD COLUMN translationKey TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE payment_methods ADD COLUMN translationKey TEXT');
+      } catch (_) {}
+
+      // Backfill translationKeys for known pre-defined items
+      await _backfillTranslationKeys(db);
+      print('Added translationKey columns and backfilled existing data');
+    }
+  }
+
+  /// Backfills translationKeys for known pre-defined items in existing databases.
+  Future<void> _backfillTranslationKeys(Database db) async {
+    // Map of all known names (across all languages) to their translationKey
+    final entityKeyMap = {
+      // Arabic
+      'سوبر ماركت': 'entity_supermarket', 'مطعم': 'entity_restaurant', 'ملابس': 'entity_clothes',
+      'مواصلات': 'entity_transport', 'فواتير': 'entity_bills', 'صيدلية': 'entity_pharmacy',
+      'مستشفى': 'entity_hospital', 'تعليم': 'entity_education', 'ترفيه': 'entity_entertainment',
+      'راتب شهري': 'entity_salary', 'سلفة على الراتب': 'entity_salary_advance',
+      'أجر عمل': 'entity_work_wage', 'هدية': 'entity_gift', 'عيدية': 'entity_eid_gift',
+      'كارفور': 'entity_carrefour', 'لولو': 'entity_lulu', 'نيستو': 'entity_nesto',
+      // English
+      'Supermarket': 'entity_supermarket', 'Restaurant': 'entity_restaurant', 'Clothes': 'entity_clothes',
+      'Transport': 'entity_transport', 'Bills': 'entity_bills', 'Pharmacy': 'entity_pharmacy',
+      'Hospital': 'entity_hospital', 'Education': 'entity_education', 'Entertainment': 'entity_entertainment',
+      'Monthly Salary': 'entity_salary', 'Salary Advance': 'entity_salary_advance',
+      'Work Wage': 'entity_work_wage', 'Gift': 'entity_gift', 'Eid Gift': 'entity_eid_gift',
+      'Carrefour': 'entity_carrefour', 'Lulu': 'entity_lulu', 'Nesto': 'entity_nesto',
+    };
+    for (final entry in entityKeyMap.entries) {
+      await db.update('entities', {'translationKey': entry.value},
+          where: 'name = ? AND translationKey IS NULL', whereArgs: [entry.key]);
+    }
+
+    // Handle 'Other' entities (payment vs receipt)
+    await db.update('entities', {'translationKey': 'entity_other_payment'},
+        where: '(name = ? OR name = ?) AND type = ? AND translationKey IS NULL',
+        whereArgs: ['آخر', 'Other', 'payment']);
+    await db.update('entities', {'translationKey': 'entity_other_receipt'},
+        where: '(name = ? OR name = ?) AND type = ? AND translationKey IS NULL',
+        whereArgs: ['آخر', 'Other', 'receipt']);
+
+    final typeKeyMap = {
+      'الأسرة': 'type_family', 'الأب': 'type_father', 'الأم': 'type_mother',
+      'الولد الأول': 'type_child1', 'الولد الثاني': 'type_child2',
+      'السيارة': 'type_car', 'البناء': 'type_home', 'الجد': 'type_grandfather',
+      'الجدة': 'type_grandmother', 'متنوع': 'type_misc',
+      'Family': 'type_family', 'Father': 'type_father', 'Mother': 'type_mother',
+      'First Child': 'type_child1', 'Second Child': 'type_child2',
+      'Car': 'type_car', 'Home': 'type_home', 'Grandfather': 'type_grandfather',
+      'Grandmother': 'type_grandmother', 'Miscellaneous': 'type_misc',
+    };
+    for (final entry in typeKeyMap.entries) {
+      await db.update('expense_types', {'translationKey': entry.value},
+          where: 'name = ? AND translationKey IS NULL', whereArgs: [entry.key]);
+    }
+
+    final pmKeyMap = {
+      'كاش': 'pm_cash', 'فيزا': 'pm_credit_card',
+      'Cash': 'pm_cash', 'Credit Card': 'pm_credit_card',
+      'Efectivo': 'pm_cash', 'Tarjeta de crédito': 'pm_credit_card',
+      'Μετρητά': 'pm_cash', 'Πιστωτική κάρτα': 'pm_credit_card',
+    };
+    for (final entry in pmKeyMap.entries) {
+      await db.update('payment_methods', {'translationKey': entry.value},
+          where: 'name = ? AND translationKey IS NULL', whereArgs: [entry.key]);
     }
   }
 
   Future<void> _insertDefaultData(Database db, [String language = 'ar']) async {
-    String defaultCurrency = 'USD';
-    List<String> paymentMethods = [];
-    List<String> defaultTypes = [];
-    List<String> defaultPaymentEntities = [];
-    List<String> defaultReceiptEntities = [];
-    List<String> supermarketSubcategories = [];
-
-    switch (language) {
-      case 'ar':
-        defaultCurrency = 'SAR';
-        paymentMethods = ['كاش', 'فيزا'];
-        defaultTypes = ['الأسرة', 'الأب', 'الأم', 'الولد الأول', 'الولد الثاني', 'السيارة', 'البناء', 'الجد', 'الجدة', 'متنوع'];
-        defaultPaymentEntities = ['سوبر ماركت', 'مطعم', 'ملابس', 'مواصلات', 'فواتير', 'صيدلية', 'مستشفى', 'تعليم', 'ترفيه', 'آخر'];
-        defaultReceiptEntities = ['راتب شهري', 'سلفة على الراتب', 'أجر عمل', 'هدية', 'عيدية', 'آخر'];
-        supermarketSubcategories = ['كارفور', 'لولو', 'نيستو'];
-        break;
-      case 'en':
-        defaultCurrency = 'USD';
-        paymentMethods = ['Cash', 'Credit Card'];
-        defaultTypes = ['Family', 'Father', 'Mother', 'First Child', 'Second Child', 'Car', 'Home', 'Grandfather', 'Grandmother', 'Miscellaneous'];
-        defaultPaymentEntities = ['Supermarket', 'Restaurant', 'Clothes', 'Transport', 'Bills', 'Pharmacy', 'Hospital', 'Education', 'Entertainment', 'Other'];
-        defaultReceiptEntities = ['Monthly Salary', 'Salary Advance', 'Work Wage', 'Gift', 'Eid Gift', 'Other'];
-        supermarketSubcategories = ['Carrefour', 'Lulu', 'Nesto'];
-        break;
-      case 'es':
-        defaultCurrency = 'EUR';
-        paymentMethods = ['Efectivo', 'Tarjeta de crédito'];
-        defaultTypes = ['Familia', 'Padre', 'Madre', 'Primer hijo', 'Segundo hijo', 'Coche', 'Hogar', 'Abuelo', 'Abuela', 'Varios'];
-        defaultPaymentEntities = ['Supermercado', 'Restaurante', 'Ropa', 'Transporte', 'Facturas', 'Farmacia', 'Hospital', 'Educación', 'Entretenimiento', 'Otro'];
-        defaultReceiptEntities = ['Salario mensual', 'Anticipo de salario', 'Salario de trabajo', 'Regalo', 'Aguinaldo', 'Otro'];
-        supermarketSubcategories = ['Carrefour', 'Lulu', 'Nesto'];
-        break;
-      case 'el':
-        defaultCurrency = 'EUR';
-        paymentMethods = ['Μετρητά', 'Πιστωτική κάρτα'];
-        defaultTypes = ['Οικογένεια', 'Πατέρας', 'Μητέρα', 'Πρώτο Παιδί', 'Δεύτερο Παιδί', 'Αυτοκίνητο', 'Σπίτι', 'Παππούς', 'Γιαγιά', 'Διάφορα'];
-        defaultPaymentEntities = ['Σούπερ μάρκετ', 'Εστιατόριο', 'Ρούχα', 'Μεταφορές', 'Λογαριασμοί', 'Φαρμακείο', 'Νοσοκομείο', 'Εκπαίδευση', 'Ψυχαγωγία', 'Άλλο'];
-        defaultReceiptEntities = ['Μηνιαίος μισθός', 'Προκαταβολή μισθού', 'Ημερομίσθιο', 'Δώρο', 'Δώρο εορτών', 'Άλλο'];
-        supermarketSubcategories = ['Carrefour', 'Lulu', 'Nesto'];
-        break;
-      default:
-        defaultCurrency = 'USD';
-        paymentMethods = ['Cash', 'Credit Card'];
-        defaultTypes = ['Family', 'Father', 'Mother', 'First Child', 'Second Child', 'Car', 'Home', 'Grandfather', 'Grandmother', 'Miscellaneous'];
-        defaultPaymentEntities = ['Supermarket', 'Restaurant', 'Clothes', 'Transport', 'Bills', 'Pharmacy', 'Hospital', 'Education', 'Entertainment', 'Other'];
-        defaultReceiptEntities = ['Monthly Salary', 'Salary Advance', 'Work Wage', 'Gift', 'Eid Gift', 'Other'];
-        supermarketSubcategories = ['Carrefour', 'Lulu', 'Nesto'];
+    // Payment methods with translationKeys
+    final paymentMethodsData = [
+      {'name': 'Cash', 'translationKey': 'pm_cash'},
+      {'name': 'Credit Card', 'translationKey': 'pm_credit_card'},
+    ];
+    for (var pm in paymentMethodsData) {
+      await db.insert('payment_methods', pm);
     }
 
-    // Insert default payment methods
-    for (String method in paymentMethods) {
-      await db.insert('payment_methods', {'name': method});
+    // Expense types with translationKeys
+    final expenseTypesData = [
+      {'name': 'Family', 'translationKey': 'type_family'},
+      {'name': 'Father', 'translationKey': 'type_father'},
+      {'name': 'Mother', 'translationKey': 'type_mother'},
+      {'name': 'First Child', 'translationKey': 'type_child1'},
+      {'name': 'Second Child', 'translationKey': 'type_child2'},
+      {'name': 'Car', 'translationKey': 'type_car'},
+      {'name': 'Home', 'translationKey': 'type_home'},
+      {'name': 'Grandfather', 'translationKey': 'type_grandfather'},
+      {'name': 'Grandmother', 'translationKey': 'type_grandmother'},
+      {'name': 'Miscellaneous', 'translationKey': 'type_misc'},
+    ];
+    for (var et in expenseTypesData) {
+      await db.insert('expense_types', et);
     }
 
-    // Insert default expense types
-    for (String type in defaultTypes) {
-      await db.insert('expense_types', {'name': type});
+    // Payment entities with translationKeys
+    final paymentEntitiesData = [
+      {'name': 'Supermarket', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_supermarket'},
+      {'name': 'Restaurant', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_restaurant'},
+      {'name': 'Clothes', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_clothes'},
+      {'name': 'Transport', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_transport'},
+      {'name': 'Bills', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_bills'},
+      {'name': 'Pharmacy', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_pharmacy'},
+      {'name': 'Hospital', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_hospital'},
+      {'name': 'Education', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_education'},
+      {'name': 'Entertainment', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_entertainment'},
+      {'name': 'Other', 'type': 'payment', 'isSubcategory': 0, 'translationKey': 'entity_other_payment'},
+    ];
+    for (var e in paymentEntitiesData) {
+      await db.insert('entities', e);
     }
 
-    // Insert default payment entities
-    for (String entity in defaultPaymentEntities) {
-      await db.insert('entities', {'name': entity, 'type': 'payment', 'isSubcategory': 0});
+    // Receipt entities with translationKeys
+    final receiptEntitiesData = [
+      {'name': 'Monthly Salary', 'type': 'receipt', 'isSubcategory': 0, 'translationKey': 'entity_salary'},
+      {'name': 'Salary Advance', 'type': 'receipt', 'isSubcategory': 0, 'translationKey': 'entity_salary_advance'},
+      {'name': 'Work Wage', 'type': 'receipt', 'isSubcategory': 0, 'translationKey': 'entity_work_wage'},
+      {'name': 'Gift', 'type': 'receipt', 'isSubcategory': 0, 'translationKey': 'entity_gift'},
+      {'name': 'Eid Gift', 'type': 'receipt', 'isSubcategory': 0, 'translationKey': 'entity_eid_gift'},
+      {'name': 'Other', 'type': 'receipt', 'isSubcategory': 0, 'translationKey': 'entity_other_receipt'},
+    ];
+    for (var e in receiptEntitiesData) {
+      await db.insert('entities', e);
     }
 
-    // Insert default receipt entities
-    for (String entity in defaultReceiptEntities) {
-      await db.insert('entities', {'name': entity, 'type': 'receipt', 'isSubcategory': 0});
+    // Supermarket subcategories
+    final subcategoriesData = [
+      {'name': 'Carrefour', 'type': 'payment', 'parentId': 'Supermarket', 'isSubcategory': 1, 'translationKey': 'entity_carrefour'},
+      {'name': 'Lulu', 'type': 'payment', 'parentId': 'Supermarket', 'isSubcategory': 1, 'translationKey': 'entity_lulu'},
+      {'name': 'Nesto', 'type': 'payment', 'parentId': 'Supermarket', 'isSubcategory': 1, 'translationKey': 'entity_nesto'},
+    ];
+    for (var s in subcategoriesData) {
+      await db.insert('entities', s);
     }
 
-    // Insert subcategories for supermarket
-    for (String subcategory in supermarketSubcategories) {
-      await db.insert('entities', {
-        'name': subcategory,
-        'type': 'payment',
-        'parentId': defaultPaymentEntities.first,
-        'isSubcategory': 1
-      });
-    }
-
-    // Insert default settings
+    // Default settings
+    String defaultCurrency = (language == 'ar') ? 'SAR' : ((language == 'es' || language == 'el') ? 'EUR' : 'USD');
     await db.insert('settings', {'key': 'language', 'value': language});
     await db.insert('settings', {'key': 'currency', 'value': defaultCurrency});
     await db.insert('settings', {'key': 'app_version', 'value': '1.0.0'});
@@ -337,23 +401,54 @@ class DatabaseService {
   Future<List<model.Transaction>> getTransactions({
     String? direction,
     String? paymentMethod,
+    String? entity,
+    String? type,
+    String? searchQuery,
+    double? minAmount,
+    double? maxAmount,
     DateTime? startDate,
     DateTime? endDate,
+    String? orderBy,
+    int? limit,
   }) async {
     final db = await database;
 
     String whereClause = '';
     List<dynamic> whereArgs = [];
 
-    if (direction != null) {
+    if (direction != null && direction.isNotEmpty && direction != 'all') {
       whereClause += 'direction = ?';
       whereArgs.add(direction);
     }
 
-    if (paymentMethod != null) {
+    if (paymentMethod != null && paymentMethod.isNotEmpty && paymentMethod != 'all') {
       if (whereClause.isNotEmpty) whereClause += ' AND ';
       whereClause += 'paymentMethod = ?';
       whereArgs.add(paymentMethod);
+    }
+
+    if (entity != null && entity.isNotEmpty && entity != 'all') {
+      if (whereClause.isNotEmpty) whereClause += ' AND ';
+      whereClause += 'entity = ?';
+      whereArgs.add(entity);
+    }
+
+    if (type != null && type.isNotEmpty && type != 'all') {
+      if (whereClause.isNotEmpty) whereClause += ' AND ';
+      whereClause += 'type = ?';
+      whereArgs.add(type);
+    }
+
+    if (minAmount != null) {
+      if (whereClause.isNotEmpty) whereClause += ' AND ';
+      whereClause += 'amount >= ?';
+      whereArgs.add(minAmount);
+    }
+
+    if (maxAmount != null) {
+      if (whereClause.isNotEmpty) whereClause += ' AND ';
+      whereClause += 'amount <= ?';
+      whereArgs.add(maxAmount);
     }
 
     if (startDate != null) {
@@ -364,18 +459,25 @@ class DatabaseService {
 
     if (endDate != null) {
       if (whereClause.isNotEmpty) whereClause += ' AND ';
-      // إضافة 23:59:59 للتاريخ النهائي لتشمل اليوم كاملاً
       final endDateWithTime =
           DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
       whereClause += 'date <= ?';
       whereArgs.add(endDateWithTime.toIso8601String());
     }
 
+    if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+      final query = '%${searchQuery.trim()}%';
+      if (whereClause.isNotEmpty) whereClause += ' AND ';
+      whereClause += '(entity LIKE ? OR subcategory LIKE ? OR notes LIKE ? OR type LIKE ? OR paymentMethod LIKE ?)';
+      whereArgs.addAll([query, query, query, query, query]);
+    }
+
     final List<Map<String, dynamic>> maps = await db.query(
       'transactions',
       where: whereClause.isNotEmpty ? whereClause : null,
       whereArgs: whereClause.isNotEmpty ? whereArgs : null,
-      orderBy: 'date DESC',
+      orderBy: orderBy ?? 'date DESC',
+      limit: limit,
     );
 
     return List.generate(maps.length, (i) {
@@ -1393,6 +1495,362 @@ class DatabaseService {
       'remaining': remaining,
       'percentageUsed': percentageUsed,
       'isOverBudget': spentAmount > budget.amount,
+    };
+  }
+
+  // ==========================================
+  // تحليلات "أين تذهب أموالي" والتقارير المقارنة
+  // ==========================================
+
+  /// تحليل مفصل يوضح أين تذهب أغلب المصاريف وقاعدة 80/20
+  Future<Map<String, dynamic>> getWhereMoneyGoesAnalysis({
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final transactions = await getTransactions(
+      direction: 'payment',
+      startDate: startDate,
+      endDate: endDate,
+    );
+
+    double totalSpent = 0.0;
+    final Map<String, double> categorySums = {};
+    final Map<String, int> categoryCounts = {};
+
+    for (final tx in transactions) {
+      totalSpent += tx.amount;
+      categorySums[tx.entity] = (categorySums[tx.entity] ?? 0.0) + tx.amount;
+      categoryCounts[tx.entity] = (categoryCounts[tx.entity] ?? 0) + 1;
+    }
+
+    final sortedCategories = categorySums.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    double cumulative = 0.0;
+    final List<Map<String, dynamic>> paretoCategories = [];
+    final List<Map<String, dynamic>> allCategories = [];
+
+    for (final entry in sortedCategories) {
+      final percentage = totalSpent > 0 ? (entry.value / totalSpent) * 100 : 0.0;
+      cumulative += percentage;
+      final item = {
+        'name': entry.key,
+        'amount': entry.value,
+        'percentage': percentage,
+        'count': categoryCounts[entry.key] ?? 0,
+        'cumulativePercentage': cumulative,
+      };
+      allCategories.add(item);
+      if (cumulative <= 85 || paretoCategories.isEmpty) {
+        paretoCategories.add(item);
+      }
+    }
+
+    // أكبر الحركات الفردية
+    final sortedTxs = List<model.Transaction>.from(transactions)
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+    final topTransactions = sortedTxs.take(5).toList();
+
+    // متوسط الصرف اليومي
+    int days = 1;
+    if (startDate != null && endDate != null) {
+      days = endDate.difference(startDate).inDays + 1;
+      if (days < 1) days = 1;
+    } else if (transactions.isNotEmpty) {
+      final dates = transactions.map((t) => t.date).toList()..sort();
+      days = dates.last.difference(dates.first).inDays + 1;
+      if (days < 1) days = 1;
+    }
+    final dailyAverage = totalSpent / days;
+
+    return {
+      'totalSpent': totalSpent,
+      'transactionCount': transactions.length,
+      'dailyAverage': dailyAverage,
+      'daysCount': days,
+      'topCategories': allCategories,
+      'paretoCategories': paretoCategories,
+      'topTransactions': topTransactions,
+    };
+  }
+
+  /// مسار صنف معين عبر شهور السنة الـ 12
+  Future<List<double>> getCategoryMonthlyTrend({
+    required String category,
+    required int year,
+  }) async {
+    final db = await database;
+    final List<double> monthlyTotals = List.filled(12, 0.0);
+
+    final results = await db.rawQuery('''
+      SELECT strftime('%m', date) as month, SUM(amount) as total
+      FROM transactions
+      WHERE direction = 'payment'
+        AND entity = ?
+        AND strftime('%Y', date) = ?
+      GROUP BY month
+    ''', [category, year.toString()]);
+
+    for (var row in results) {
+      final monthStr = row['month'] as String?;
+      final total = (row['total'] as num?)?.toDouble() ?? 0.0;
+      if (monthStr != null) {
+        final monthInt = int.tryParse(monthStr);
+        if (monthInt != null && monthInt >= 1 && monthInt <= 12) {
+          monthlyTotals[monthInt - 1] = total;
+        }
+      }
+    }
+
+    return monthlyTotals;
+  }
+
+  /// مقارنة نفس الشهر عبر سنوات مختلفة (Year-over-Year)
+  Future<Map<int, double>> getYearOverYearForMonth({
+    required int month,
+    required List<int> years,
+  }) async {
+    final db = await database;
+    final Map<int, double> yearTotals = {};
+    final monthFormatted = month.toString().padLeft(2, '0');
+
+    for (final year in years) {
+      final results = await db.rawQuery('''
+        SELECT SUM(amount) as total
+        FROM transactions
+        WHERE direction = 'payment'
+          AND strftime('%m', date) = ?
+          AND strftime('%Y', date) = ?
+      ''', [monthFormatted, year.toString()]);
+
+      final total = results.isNotEmpty && results.first['total'] != null
+          ? (results.first['total'] as num).toDouble()
+          : 0.0;
+      yearTotals[year] = total;
+    }
+
+    return yearTotals;
+  }
+
+  /// مقارنة شهرين تفصيلياً مع نسب التغير
+  Future<Map<String, dynamic>> getMonthOverMonthSummary({
+    required int month1,
+    required int year1,
+    required int month2,
+    required int year2,
+  }) async {
+    final start1 = DateTime(year1, month1, 1);
+    final end1 = DateTime(year1, month1 + 1, 0, 23, 59, 59);
+    final txs1 = await getTransactions(
+      direction: 'payment',
+      startDate: start1,
+      endDate: end1,
+    );
+
+    final start2 = DateTime(year2, month2, 1);
+    final end2 = DateTime(year2, month2 + 1, 0, 23, 59, 59);
+    final txs2 = await getTransactions(
+      direction: 'payment',
+      startDate: start2,
+      endDate: end2,
+    );
+
+    final total1 = txs1.fold(0.0, (sum, t) => sum + t.amount);
+    final total2 = txs2.fold(0.0, (sum, t) => sum + t.amount);
+
+    final diff = total2 - total1;
+    final percentChange = total1 > 0
+        ? ((total2 - total1) / total1) * 100
+        : (total2 > 0 ? 100.0 : 0.0);
+
+    final Map<String, double> cat1 = {};
+    for (var t in txs1) {
+      cat1[t.entity] = (cat1[t.entity] ?? 0.0) + t.amount;
+    }
+    final Map<String, double> cat2 = {};
+    for (var t in txs2) {
+      cat2[t.entity] = (cat2[t.entity] ?? 0.0) + t.amount;
+    }
+
+    final allCategories = {...cat1.keys, ...cat2.keys}.toList();
+    final List<Map<String, dynamic>> categoryComparison = [];
+
+    for (var cat in allCategories) {
+      final a1 = cat1[cat] ?? 0.0;
+      final a2 = cat2[cat] ?? 0.0;
+      final d = a2 - a1;
+      final p = a1 > 0 ? ((a2 - a1) / a1) * 100 : (a2 > 0 ? 100.0 : 0.0);
+      categoryComparison.add({
+        'category': cat,
+        'month1': a1,
+        'month2': a2,
+        'diff': d,
+        'percentChange': p,
+      });
+    }
+
+    categoryComparison.sort((a, b) =>
+        (b['month2'] as double).compareTo(a['month2'] as double));
+
+    return {
+      'total1': total1,
+      'total2': total2,
+      'diff': diff,
+      'percentChange': percentChange,
+      'categories': categoryComparison,
+    };
+  }
+
+  // ==========================================
+  // النسخ الاحتياطي والاستيراد الشامل (JSON)
+  // ==========================================
+
+  /// تصدير كامل البيانات إلى ملف JSON موحد ومستقل عن المنصة
+  Future<String> exportToJson() async {
+    final db = await database;
+    final transactions = await db.query('transactions');
+    final entities = await db.query('entities');
+    final types = await db.query('expense_types');
+    final paymentMethods = await db.query('payment_methods');
+    final budgets = await db.query('budgets');
+    final currencies = await db.query('currencies');
+    final settings = await db.query('settings');
+
+    final backupData = {
+      'version': 1,
+      'appName': 'Exoda',
+      'exportedAt': DateTime.now().toIso8601String(),
+      'transactions': transactions,
+      'entities': entities,
+      'expense_types': types,
+      'payment_methods': paymentMethods,
+      'budgets': budgets,
+      'currencies': currencies,
+      'settings': settings,
+    };
+
+    final jsonString = const JsonEncoder.withIndent('  ').convert(backupData);
+    final tempDir = await getTemporaryDirectory();
+    final fileName =
+        'exoda_backup_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.json';
+    final filePath = '${tempDir.path}/$fileName';
+    final file = File(filePath);
+    await file.writeAsString(jsonString);
+
+    return filePath;
+  }
+
+  /// استيراد البيانات من ملف JSON مع خيار الدمج الذكي أو الاستبدال
+  Future<Map<String, dynamic>> importFromJson(String filePath,
+      {bool merge = true}) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      throw Exception('الملف غير موجود');
+    }
+
+    final jsonString = await file.readAsString();
+    final data = json.decode(jsonString) as Map<String, dynamic>;
+
+    if (data['transactions'] == null) {
+      throw Exception('تنسيق ملف النسخة الاحتياطية غير صالح');
+    }
+
+    final db = await database;
+
+    int importedTransactions = 0;
+    int skippedTransactions = 0;
+    int importedEntities = 0;
+    int importedTypes = 0;
+    int importedPaymentMethods = 0;
+
+    await db.transaction((txn) async {
+      if (!merge) {
+        await txn.delete('transactions');
+        await txn.delete('budgets');
+      }
+
+      // استيراد الجهات إذا لم تكن موجودة
+      if (data['entities'] != null) {
+        for (var e in (data['entities'] as List)) {
+          final map = Map<String, dynamic>.from(e as Map);
+          final existing = await txn.query(
+            'entities',
+            where: 'name = ? AND type = ?',
+            whereArgs: [map['name'], map['type']],
+          );
+          if (existing.isEmpty) {
+            final toInsert = Map<String, dynamic>.from(map)..remove('id');
+            await txn.insert('entities', toInsert);
+            importedEntities++;
+          }
+        }
+      }
+
+      // استيراد أنواع المصاريف
+      if (data['expense_types'] != null) {
+        for (var t in (data['expense_types'] as List)) {
+          final map = Map<String, dynamic>.from(t as Map);
+          final existing = await txn.query(
+            'expense_types',
+            where: 'name = ?',
+            whereArgs: [map['name']],
+          );
+          if (existing.isEmpty) {
+            final toInsert = Map<String, dynamic>.from(map)..remove('id');
+            await txn.insert('expense_types', toInsert);
+            importedTypes++;
+          }
+        }
+      }
+
+      // استيراد طرق الدفع
+      if (data['payment_methods'] != null) {
+        for (var pm in (data['payment_methods'] as List)) {
+          final map = Map<String, dynamic>.from(pm as Map);
+          final existing = await txn.query(
+            'payment_methods',
+            where: 'name = ?',
+            whereArgs: [map['name']],
+          );
+          if (existing.isEmpty) {
+            final toInsert = Map<String, dynamic>.from(map)..remove('id');
+            await txn.insert('payment_methods', toInsert);
+            importedPaymentMethods++;
+          }
+        }
+      }
+
+      // استيراد الحركات المالية
+      for (var txMap in (data['transactions'] as List)) {
+        final map = Map<String, dynamic>.from(txMap as Map);
+        if (merge) {
+          final existing = await txn.query(
+            'transactions',
+            where: 'amount = ? AND date = ? AND entity = ? AND direction = ?',
+            whereArgs: [
+              map['amount'],
+              map['date'],
+              map['entity'],
+              map['direction']
+            ],
+          );
+          if (existing.isNotEmpty) {
+            skippedTransactions++;
+            continue;
+          }
+        }
+        final toInsert = Map<String, dynamic>.from(map)..remove('id');
+        await txn.insert('transactions', toInsert);
+        importedTransactions++;
+      }
+    });
+
+    return {
+      'importedTransactions': importedTransactions,
+      'skippedTransactions': skippedTransactions,
+      'importedEntities': importedEntities,
+      'importedTypes': importedTypes,
+      'importedPaymentMethods': importedPaymentMethods,
     };
   }
 }

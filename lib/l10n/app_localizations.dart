@@ -1487,6 +1487,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No family data'**
   String get noFamilyData;
+
+  /// No description provided for @entitySupermarket.
+  ///
+  /// In en, this message translates to:
+  /// **'Supermarket'**
+  String get entitySupermarket;
+
+  /// No description provided for @entityRestaurant.
+  ///
+  /// In en, this message translates to:
+  /// **'Restaurant'**
+  String get entityRestaurant;
+
+  /// No description provided for @entityClothes.
+  ///
+  /// In en, this message translates to:
+  /// **'Clothes'**
+  String get entityClothes;
+
+  /// No description provided for @entityTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport'**
+  String get entityTransport;
+
+  /// No description provided for @entityBills.
+  ///
+  /// In en, this message translates to:
+  /// **'Bills'**
+  String get entityBills;
+
+  /// No description provided for @entityPharmacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Pharmacy'**
+  String get entityPharmacy;
+
+  /// No description provided for @entityHospital.
+  ///
+  /// In en, this message translates to:
+  /// **'Hospital'**
+  String get entityHospital;
+
+  /// No description provided for @entityEducation.
+  ///
+  /// In en, this message translates to:
+  /// **'Education'**
+  String get entityEducation;
+
+  /// No description provided for @entityEntertainment.
+  ///
+  /// In en, this message translates to:
+  /// **'Entertainment'**
+  String get entityEntertainment;
+
+  /// No description provided for @entityOtherPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get entityOtherPayment;
+
+  /// No description provided for @entitySalary.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly Salary'**
+  String get entitySalary;
+
+  /// No description provided for @entitySalaryAdvance.
+  ///
+  /// In en, this message translates to:
+  /// **'Salary Advance'**
+  String get entitySalaryAdvance;
+
+  /// No description provided for @entityWorkWage.
+  ///
+  /// In en, this message translates to:
+  /// **'Work Wage'**
+  String get entityWorkWage;
+
+  /// No description provided for @entityGift.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift'**
+  String get entityGift;
+
+  /// No description provided for @entityEidGift.
+  ///
+  /// In en, this message translates to:
+  /// **'Eid Gift'**
+  String get entityEidGift;
+
+  /// No description provided for @entityOtherReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get entityOtherReceipt;
+
+  /// No description provided for @entityCarrefour.
+  ///
+  /// In en, this message translates to:
+  /// **'Carrefour'**
+  String get entityCarrefour;
+
+  /// No description provided for @entityLulu.
+  ///
+  /// In en, this message translates to:
+  /// **'Lulu'**
+  String get entityLulu;
+
+  /// No description provided for @entityNesto.
+  ///
+  /// In en, this message translates to:
+  /// **'Nesto'**
+  String get entityNesto;
+
+  /// No description provided for @typeFamily.
+  ///
+  /// In en, this message translates to:
+  /// **'Family'**
+  String get typeFamily;
+
+  /// No description provided for @typeFather.
+  ///
+  /// In en, this message translates to:
+  /// **'Father'**
+  String get typeFather;
+
+  /// No description provided for @typeMother.
+  ///
+  /// In en, this message translates to:
+  /// **'Mother'**
+  String get typeMother;
+
+  /// No description provided for @typeChild1.
+  ///
+  /// In en, this message translates to:
+  /// **'First Child'**
+  String get typeChild1;
+
+  /// No description provided for @typeChild2.
+  ///
+  /// In en, this message translates to:
+  /// **'Second Child'**
+  String get typeChild2;
+
+  /// No description provided for @typeCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Car'**
+  String get typeCar;
+
+  /// No description provided for @typeHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get typeHome;
+
+  /// No description provided for @typeGrandfather.
+  ///
+  /// In en, this message translates to:
+  /// **'Grandfather'**
+  String get typeGrandfather;
+
+  /// No description provided for @typeGrandmother.
+  ///
+  /// In en, this message translates to:
+  /// **'Grandmother'**
+  String get typeGrandmother;
+
+  /// No description provided for @typeMisc.
+  ///
+  /// In en, this message translates to:
+  /// **'Miscellaneous'**
+  String get typeMisc;
+
+  /// No description provided for @pmCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get pmCash;
+
+  /// No description provided for @pmCreditCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit Card'**
+  String get pmCreditCard;
 }
 
 class _AppLocalizationsDelegate
